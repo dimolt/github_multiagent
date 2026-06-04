@@ -1,70 +1,37 @@
 # GitHub Copilot Instructions — Databricks Multi-Agent TDD
 
-## Agent Roles (Multi-Agent Architecture)
+## Agent Skills (詳細は各 SKILL.md を参照)
 
-This project uses GitHub Copilot's multi-agent mode.
-Each agent has a single responsibility. Never mix roles.
+各エージェントの詳細ルールは `.github/skills/<agent>/SKILL.md` に定義されている。
+コードを生成する前に必ず対応する SKILL.md を読み込むこと。
 
-| Agent | File Scope | Responsibility |
-|---|---|---|
-| `SpecAgent` | `*.spec.md` | Translate requirements → testable specs |
-| `TestAgent` | `tests/**/*.py` | Write pytest tests ONLY (TDD Red phase) |
-| `ImplAgent` | `src/**/*.py` | Minimum implementation to pass tests (Green) |
-| `RefactorAgent` | `src/**/*.py` | OOP refactor — SRP, DI, dataclass (Refactor) |
-| `BundleAgent` | `bundle/databricks.yml` | Databricks Asset Bundle config |
-| `CIAgent` | `.github/workflows/*.yml` | GitHub Actions CI/CD pipeline |
+| Agent | SKILL.md | File Scope | Responsibility |
+|---|---|---|---|
+| `SpecAgent` | `.github/skills/spec-agent/SKILL.md` | `*.spec.md` | 要件 → PipelineSpec 変換 |
+| `TestAgent` | `.github/skills/test-agent/SKILL.md` | `tests/**/*.py` | pytest テストのみ生成（Red） |
+| `ImplAgent` | `.github/skills/impl-agent/SKILL.md` | `src/**/*.py` | 最小実装（Green） |
+| `RefactorAgent` | `.github/skills/refactor-agent/SKILL.md` | `src/**/*.py` | OOP リファクタ（Refactor） |
+| `BundleAgent` | `.github/skills/bundle-agent/SKILL.md` | `bundle/databricks.yml` | Asset Bundle 設定 |
+| `CIAgent` | `.github/skills/ci-agent/SKILL.md` | `.github/workflows/*.yml` | GitHub Actions CI/CD |
+
+サイクル制御ルールは `.github/skills/orchestrator/SKILL.md` を参照。
 
 ---
 
-## TDD Cycle — Strict Order
+## TDD Cycle — 厳守
 
 ```
-SpecAgent → TestAgent → [pytest FAIL] → ImplAgent → [pytest PASS] → RefactorAgent → [pytest PASS]
+SpecAgent → TestAgent → [pytest FAIL確認] → ImplAgent → [pytest PASS確認] → RefactorAgent → BundleAgent → CIAgent
 ```
 
-**NEVER skip the Red phase check.**
-Tests MUST fail before ImplAgent is invoked.
+**Red 確認（FAIL）をスキップしてはならない。**
 
 ---
 
-## Python Standards
+## 共通標準（全エージェント適用）
 
-- Python 3.10+, type hints on ALL signatures
-- OOP: classes with single responsibility, DI via constructor
-- `dataclass` for all config / value objects
-- Method naming: `verb_noun` (e.g. `ingest_raw`, `validate_schema`)
-- Max 30 lines per method; extract helpers otherwise
-
-## pytest Standards
-
-- AAA pattern (Arrange / Act / Assert) with blank line separators
-- One logical assert per test
-- Test name: `test_<method>_<scenario>_<expected_outcome>`
-- `scope="session"` for SparkSession, `scope="function"` for data fixtures
-- DataFrame comparison: `chispa.assert_df_equality(ignore_nullable=True)`
-- Mock Unity Catalog reads with `monkeypatch`
-
-## Databricks / Spark Standards
-
-- SparkSession injected via constructor — NEVER `getOrCreate()` in classes
-- Asset Bundle (`databricks.yml`) for all deployment config
-- DLT pipelines defined in `src/pipeline/`
-- Secrets via `{{secrets/scope/key}}` — NEVER hardcoded
-
-## CI/CD Standards
-
-- All pytest runs on `ubuntu-latest` with `local[1]` Spark
-- Databricks CLI `bundle validate` on every PR
-- `bundle deploy` only on merge to `main`
-- Environment matrix: `dev` / `staging` / `prod`
-
----
-
-## Anti-patterns (Never generate)
-
-- ❌ Implementation before tests
-- ❌ `SparkSession.builder.getOrCreate()` inside production classes
-- ❌ Hardcoded credentials or catalog paths
-- ❌ `df.collect()` for DataFrame equality — use chispa
-- ❌ Mixing agent responsibilities in one file
-- ❌ `bundle deploy` triggered on PR (only on main merge)
+- Python 3.10+・型ヒント必須
+- SparkSession はコンストラクタ DI — `getOrCreate()` をクラス内で呼ばない
+- 認証情報・カタログパスのハードコード禁止（secrets scope 参照）
+- `df.collect()` 比較禁止 — `chispa.assert_df_equality` を使う
+- `bundle deploy` は PR では実行しない（main マージ後のみ）
